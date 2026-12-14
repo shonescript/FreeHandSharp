@@ -6,7 +6,7 @@ internal sealed partial class Workspace : IDisposable
 {
     private const string OpenAIEndpoint = "https://api.openai.com/v1";
     private static string? Env(string name) => Environment.GetEnvironmentVariable(name)?.Trim() is { Length: > 0 } s ? s : null;
-    private sealed record Preferences(string Model, string Endpoint);
+    private sealed record Preferences(string Model, string Endpoint, string Key);
     private readonly string home = Path.GetFullPath(Env("FREEHANDSHARP_HOME") ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".freehandsharp"));
     private string ConfigPath => Path.Combine(home, "config.json");
@@ -17,6 +17,7 @@ internal sealed partial class Workspace : IDisposable
     public string SessionId { get; private set; } = "";
     public string Model { get; private set; } = "";
     public string Endpoint { get; private set; } = "";
+    public string Key { get; private set; } = "";
     public bool AllowShell { get; private set; }
     public string ShellName => shell.Name;
     public string LastReply { get; private set; } = "";
@@ -30,8 +31,12 @@ internal sealed partial class Workspace : IDisposable
     public Workspace(string workingDirectory)
     {
         var preferences = File.Exists(ConfigPath) ? JsonSerializer.Deserialize<Preferences>(File.ReadAllText(ConfigPath), Store.Json) : null;
-        Configure(Env("FREEHAND_MODEL") ?? preferences?.Model ?? "gpt-6.1-sol",
-            Env("OPENAI_BASE_URL") ?? preferences?.Endpoint ?? OpenAIEndpoint, "", false, false);
+        Configure(
+            Env("FREEHAND_MODEL") ?? preferences?.Model ?? "gpt-6.2-sol",
+            Env("FREEHAND_BASE_URL") ?? preferences?.Endpoint ?? OpenAIEndpoint,
+            Env("FREEHAND_API_KEY") ?? preferences?.Key ?? "",
+            false, 
+            false);
         OpenDirectory(workingDirectory);
     }
 
@@ -48,7 +53,7 @@ internal sealed partial class Workspace : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         endpoint = Normalize(endpoint);
-        if (persist) Store.Save(ConfigPath, new Preferences(model.Trim(), endpoint));
+        if (persist) Store.Save(ConfigPath, new Preferences(model.Trim(), endpoint, apiKey));
         if (!string.IsNullOrWhiteSpace(apiKey)) keys[endpoint] = apiKey.Trim();
         // Do not forward the OpenAI token to arbitrary endpoints selected in the UI.
         if (!keys.TryGetValue(endpoint, out key))
@@ -58,6 +63,7 @@ internal sealed partial class Workspace : IDisposable
         }
         Model = model.Trim();
         Endpoint = endpoint;
+        Key = apiKey;
         AllowShell = allowShell;
     }
 

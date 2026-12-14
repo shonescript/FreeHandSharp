@@ -30,20 +30,20 @@ internal sealed partial class DesktopClient
 
     private void ShowSettings()
     {
-        var dialog = new Window().Title("模型与权限设置").Resizable(510, 555, minWidth: 440, minHeight: 440).Background(Color.White);
+        var dialog = new Window().Title("模型与权限设置").Resizable(510, 555, minWidth: 440, minHeight: 440);
         var modelName = new TextBox().Text(app.Model).Height(34);
         var endpoint = new TextBox().Text(app.Endpoint).Height(34);
-        var key = new PasswordBox().Placeholder("留空以保留此地址的密钥").Height(34);
+        var key = new PasswordBox().Password(app.Key).Height(34);
         var shell = new CheckBox().Content($"允许模型执行本机命令（{app.ShellName}）", false).IsChecked(app.AllowShell);
-        var feedback = Paragraph("", Danger);
+        var feedback = Paragraph("").Bold();
         var fields = new StackPanel().Vertical().Spacing(9).Padding(2).Children(
             Text(19).Bold().Text("模型服务").Margin(0, 0, 0, 6),
-            Text(13, Hint).Text("模型名称"), modelName,
-            Text(13, Hint).Text("API 基础地址（兼容 OpenAI）"), endpoint,
-            Text(13, Hint).Text("API 密钥"), key,
-            Paragraph("仅保存模型名称和服务地址。此处输入的密钥仅在本次运行中使用。", Hint),
+            Text(13).Text("模型名称"), modelName,
+            Text(13).Text("API 基础地址（兼容 OpenAI）"), endpoint,
+            Text(13).Text("API 密钥"), key,
+            Paragraph("在本地配置目录中保存模型名称、服务地址、密钥，绝对不对外传送。"),
             shell.Margin(0, 12, 0, 0),
-            Paragraph("默认关闭。开启后，模型可直接读取、修改或删除文件，访问网络并将命令输出发给服务商。命令没有沙箱限制，撤回对话不能还原这些操作。", Danger), feedback);
+            Paragraph("警告：默认关闭。开启后，模型可直接读取、修改或删除文件，访问网络并将命令输出发给服务商。命令没有沙箱限制，撤回对话不能还原这些操作。"), feedback);
         void Save()
         {
             try
@@ -60,7 +60,6 @@ internal sealed partial class DesktopClient
         dialog.Content = new Grid().Rows("*,Auto").Padding(22).Spacing(14).Children(
             new ScrollViewer().HorizontalScroll(ScrollMode.Disabled).Content(fields), footer.Row(1));
         dialog.ShowDialog(window);
-        key.Password = "";
     }
 
     private void PreviewFile()
@@ -119,7 +118,7 @@ internal sealed partial class DesktopClient
     private void ShowViewer(string title, string path, Func<CancellationToken, Task<string>> load)
     {
         var viewer = new MultiLineTextBox().IsReadOnly(true).Text("正在读取…").Wrap(true).FontSize(14).Padding(12);
-        var dialog = new Window().Title(title).Resizable(800, 550, minWidth: 400, minHeight: 300).Background(Color.White);
+        var dialog = new Window().Title(title).Resizable(800, 550, minWidth: 400, minHeight: 300);
         dialog.Content = new Grid().Rows("Auto,*,Auto").Padding(16).Spacing(12).Children(
             Text(14).Bold().Text(path).ToolTip(path), viewer.Row(1),
             ActionButton("关闭").HorizontalAlignment(HorizontalAlignment.Right).OnClick(() => dialog.Close()).Row(2));
