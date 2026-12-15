@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Aprillz.MewUI" Version="0.23.0" />
+    <PackageReference Include="Aprillz.MewUI.Markdown" Version="0.23.0" />
+    <PackageReference Include="Aprillz.MewUI.Markdown.Math" Version="0.23.0" />
     <PackageReference Include="Microsoft.Agents.AI.OpenAI" Version="1.29.0" />
     <None Update="LICENSE" CopyToPublishDirectory="PreserveNewest" />
     <Compile Remove="tests/**/*.cs" />

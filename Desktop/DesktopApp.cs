@@ -1,21 +1,27 @@
-using System.Collections.Concurrent;
-using System.Runtime.CompilerServices;
-using System.Text;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
+using Aprillz.MewUI.Markdown;
+using Google.Protobuf.WellKnownTypes;
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace FreeHandSharp;
 
 internal static class DesktopApp
 {
-    public static void Run(Workspace app) => new DesktopClient(app).Run();
+    public static void Run(Workspace app)
+    {
+        new DesktopClient(app).Run();
+    }
 }
 
 internal sealed partial class DesktopClient(Workspace app)
 {
     private readonly Window window = new Window()
         .Title("FreeHandSharp")
-        .Resizable(1100, 760, minWidth: 850, minHeight: 570);
+        .Resizable(1600, 1080, minWidth: 850, minHeight: 570);
     private readonly Label folder = Text(14).Bold();
     private readonly Label location = Text(12);
     private readonly Label model = Text(13).Bold();
@@ -30,6 +36,7 @@ internal sealed partial class DesktopClient(Workspace app)
     private readonly Button send = Primary("发送").Width(86);
     private readonly Button undo = ActionButton("撤回").ToolTip("只撤回最近一轮对话，文件与命令的影响不会被还原");
     private readonly Button export = ActionButton("导出 HTML");
+    private readonly Button exit = ActionButton("退出系统");
     private readonly Button settings = ActionButton("模型与权限设置");
     private readonly Button open = ActionButton("选择工作区");
     private readonly Button create = Primary("＋  新建会话").Height(38);
@@ -52,8 +59,18 @@ internal sealed partial class DesktopClient(Workspace app)
     public void Run()
     {
         window.Content = new Grid().Columns("240,Auto,*").Children(Sidebar(),
-            new Separator().Orientation(Orientation.Horizontal).Column(1), Conversation().Column(2));
-        window.Loaded += () => { Refresh(); input.Focus(); };
+        new Separator().Orientation(Orientation.Horizontal).Column(1), Conversation().Column(2));
+        window.Loaded += () =>
+        {
+            var background = Application.Current.Theme.Palette.WindowBackground;
+            window.AllowsTransparency = true;
+            window.Background = background.WithAlpha(96);
+            window.BackdropFallbackBrush = background;
+            window.SystemBackdrop = SystemBackdrop.Acrylic;
+            window.ExtendClientAreaTitleBarHeight = 28;
+            Refresh();
+            input.Focus();
+        };
         window.FrameRendered += () =>
         {
             if (!scrollPending) return;
@@ -108,12 +125,20 @@ internal sealed partial class DesktopClient(Workspace app)
             Text(13).Bold().Text("历史会话").Margin(2, 9, 0, 0), filter);
         var bottom = new StackPanel().Vertical().Spacing(7).Children(model, permission, settings);
         return new Grid().Rows("Auto,*,Auto").Padding(15, 18).Spacing(12)
-            .Children(top, new ScrollViewer().HorizontalScroll(ScrollMode.Disabled).Content(sessions).Row(1), bottom.Row(2));
+            .Children(
+            top,
+            new ScrollViewer()
+                .HorizontalScroll(ScrollMode.Disabled)
+                .Content(sessions)
+                .Row(1),
+            bottom
+                .Row(2));
     }
 
     private Grid Conversation()
     {
         export.Click += () => Guard(Export);
+        exit.Click += () => window.Close();
         undo.Click += () => Guard(() =>
         {
             if (!MessageBox.Confirm("仅撤回最近一轮对话，已执行的命令和文件修改不会被还原。继续吗？", default, "撤回对话", window)) return;
@@ -122,9 +147,18 @@ internal sealed partial class DesktopClient(Workspace app)
         });
         open.Click += () => Guard(ChooseDirectory);
         send.Click += () => { if (active is null) StartTurn(); else StopTurn(); };
-        var tools = new StackPanel().Horizontal().Spacing(7).VerticalAlignment(VerticalAlignment.Center).Children(
-            open, ActionButton("查看文件").OnClick(() => Guard(PreviewFile)),
-            ActionButton("Git 状态").OnClick(() => Guard(ShowGit)), undo, export);
+        var tools = new StackPanel()
+            .Horizontal()
+            .Spacing(7)
+            .VerticalAlignment(VerticalAlignment.Center)
+            .Children(
+                open,
+                ActionButton("查看文件").OnClick(() => Guard(PreviewFile)),
+                ActionButton("Git 状态").OnClick(() => Guard(ShowGit)),
+                undo,
+                export,
+                exit
+                );
         var header = new Grid().Columns("*,Auto").Padding(22, 15).Spacing(10).Children(
             new StackPanel().Vertical().Spacing(3).Children(folder, location), tools.Column(1));
         var composer = new Grid().Rows("Auto,Auto").Spacing(8).Children(input,
@@ -132,9 +166,13 @@ internal sealed partial class DesktopClient(Workspace app)
                 Text(12).Text((OperatingSystem.IsMacOS() ? "Command" : "Ctrl") + " + Enter 发送    ·    Enter 换行    ·    Esc 停止")
                     .Margin(6, 0).VerticalAlignment(VerticalAlignment.Center),
                 send.Column(1)));
-        return new Grid().Rows("Auto,Auto,*,Auto").Children(header,
-            new Separator().Orientation(Orientation.Vertical).Row(1), timeline.Content(messages).Row(2),
-            new StackPanel().Vertical().Spacing(9).Margin(22, 0, 22, 12).Row(3).Children(composer, status));
+        return new Grid().Rows("Auto,Auto,*,Auto").Children(
+            header,
+            new Separator().Orientation(Orientation.Vertical).Row(1),
+            timeline.Content(messages).Row(2),
+            new StackPanel().Vertical().Spacing(9).Margin(22, 0, 22, 12).Row(3).Children(
+                composer,
+                status));
     }
 
     private void SetStatus(string value, bool error = false)
@@ -220,8 +258,15 @@ internal sealed partial class DesktopClient(Workspace app)
             "error" => "请求失败",
             _ => "系统"
         };
-        var body = new MultiLineTextBox().IsReadOnly(true).Wrap(true).SizeToDocument(true)
-            .FontSize(role == "tool" ? 13 : 15).Padding(10, 8).BorderThickness(0).Text(value);
+        var body = new MultiLineTextBox()
+            .IsReadOnly(true)
+            .Wrap(true)
+            .MaxHeight(100)
+            .VerticalScrollBarVisibility(ScrollBarVisibility.Auto)
+            .FontSize(role == "tool" ? 13 : 15)
+            .Padding(5, 4)
+            .BorderThickness(0)
+            .Text(value);
         messages.Add(new StackPanel().Vertical().Spacing(7).Children(Text(13).Bold().Text(name), body));
         return body;
     }

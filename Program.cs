@@ -1,3 +1,4 @@
+using Google.Protobuf.WellKnownTypes;
 using System.Text;
 
 namespace FreeHandSharp;
@@ -51,115 +52,122 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        var failure = 2;
-        try
+        var cwd = Environment.CurrentDirectory;
+        using var app = new Workspace(cwd);
+        if (args.Length > 0)
         {
-            if (args.Length > 0) Console.OutputEncoding = new UTF8Encoding(false);
-            if (args.Any(arg => arg is "-h" or "--help"))
+            var failure = 2;
+            try
             {
-                Console.WriteLine(Help);
-                return 0;
-            }
-
-            var cwd = Environment.CurrentDirectory;
-            string? prompt = null, model = null, endpoint = null, resume = null, import = null, export = null;
-            bool cli = false, list = false, latest = false, allowShell = false;
-            for (var i = 0; i < args.Length; i++)
-            {
-                var option = args[i];
-                string Value()
+                Console.OutputEncoding = new UTF8Encoding(false);
+                if (args.Any(arg => arg is "-h" or "--help"))
                 {
-                    if (++i >= args.Length || string.IsNullOrWhiteSpace(args[i]) ||
-                        (args[i].StartsWith('-') && args[i] != "-"))
-                        throw new ArgumentException($"{option} 缺少参数。请用 --help 查看用法。");
-                    return args[i];
+                    Console.WriteLine(Help);
+                    return 0;
                 }
 
-                switch (option)
+                string? prompt = null, model = null, endpoint = null, resume = null, import = null, export = null;
+                bool cli = false, list = false, latest = false, allowShell = false;
+                for (var i = 0; i < args.Length; i++)
                 {
-                    case "--cli": cli = true; break;
-                    case "-p" or "--print": prompt = Value(); break;
-                    case "-c" or "--continue": latest = true; break;
-                    case "-r" or "--resume": resume = Value(); break;
-                    case "--list": list = true; break;
-                    case "--cwd": cwd = Value(); break;
-                    case "--model": model = Value(); break;
-                    case "--api-base": endpoint = Value(); break;
-                    case "--allow-shell": allowShell = true; break;
-                    case "--import": import = Value(); break;
-                    case "--export": export = Value(); break;
-                    default: throw new ArgumentException($"未知参数：{option}。请用 --help 查看用法。");
+                    var option = args[i];
+                    string Value()
+                    {
+                        if (++i >= args.Length || string.IsNullOrWhiteSpace(args[i]) ||
+                            (args[i].StartsWith('-') && args[i] != "-"))
+                            throw new ArgumentException($"{option} 缺少参数。请用 --help 查看用法。");
+                        return args[i];
+                    }
+
+                    switch (option)
+                    {
+                        case "--cli": cli = true; break;
+                        case "-p" or "--print": prompt = Value(); break;
+                        case "-c" or "--continue": latest = true; break;
+                        case "-r" or "--resume": resume = Value(); break;
+                        case "--list": list = true; break;
+                        case "--cwd": cwd = Value(); break;
+                        case "--model": model = Value(); break;
+                        case "--api-base": endpoint = Value(); break;
+                        case "--allow-shell": allowShell = true; break;
+                        case "--import": import = Value(); break;
+                        case "--export": export = Value(); break;
+                        default: throw new ArgumentException($"未知参数：{option}。请用 --help 查看用法。");
+                    }
                 }
-            }
 
-            if (new[] { cli, list, prompt != null, export != null }.Count(x => x) > 1)
-                throw new ArgumentException("--cli、--list、-p 和 --export 只能选择一种模式。");
-            if (new[] { list, import != null, latest, resume != null }.Count(x => x) > 1)
-                throw new ArgumentException("--list、--import、-c 和 -r 不能组合使用。");
-            if (!Directory.Exists(cwd))
-                throw new DirectoryNotFoundException($"无法访问工作目录：{cwd}");
-            if (cli || prompt == "-") Console.InputEncoding = new UTF8Encoding(false);
-            if (prompt == "-")
-            {
-                prompt = Console.In.ReadToEnd().Trim();
-                if (prompt.Length == 0) throw new ArgumentException("标准输入为空，请提供任务内容。");
-            }
-
-            using var app = new Workspace(cwd);
-            if (list)
-            {
-                ListSessions(app);
-                return 0;
-            }
-            if (import != null)
-            {
-                app.Import(Path.GetFullPath(import));
-                (prompt == null ? Console.Out : Console.Error).WriteLine($"已导入会话：{app.SessionId}");
-            }
-            else if (latest || resume != null || export != null)
-            {
-                Resume(app, resume ?? "");
-            }
-
-            if (export != null)
-            {
-                Export(app, export);
-                return 0;
-            }
-            if (import != null && !cli && prompt == null) return 0;
-
-            if (model != null || endpoint != null || allowShell != app.AllowShell)
-                app.Configure(model ?? app.Model, endpoint ?? app.Endpoint, "", allowShell, persist: false);
-            if (app.AllowShell)
-                Console.Error.WriteLine("警告：已允许模型执行命令。命令不受沙箱限制，能以你的权限读写文件和访问网络，请仅处理可信任务。");
-
-            failure = 1;
-            if (prompt != null)
-            {
-                // 没有凭据等启动错误发生在本轮用户消息写入之前。
-                int before = app.History.Count;
-                try { Send(app, prompt, Console.Error); }
-                catch (InvalidOperationException) when (app.History.Count == before)
+                if (new[] { cli, list, prompt != null, export != null }.Count(x => x) > 1)
+                    throw new ArgumentException("--cli、--list、-p 和 --export 只能选择一种模式。");
+                if (new[] { list, import != null, latest, resume != null }.Count(x => x) > 1)
+                    throw new ArgumentException("--list、--import、-c 和 -r 不能组合使用。");
+                if (!Directory.Exists(cwd))
+                    throw new DirectoryNotFoundException($"无法访问工作目录：{cwd}");
+                if (cli || prompt == "-") Console.InputEncoding = new UTF8Encoding(false);
+                if (prompt == "-")
                 {
-                    failure = 2;
-                    throw;
+                    prompt = Console.In.ReadToEnd().Trim();
+                    if (prompt.Length == 0) throw new ArgumentException("标准输入为空，请提供任务内容。");
                 }
-                Console.WriteLine(app.LastReply);
+
+                if (list)
+                {
+                    ListSessions(app);
+                    return 0;
+                }
+                if (import != null)
+                {
+                    app.Import(Path.GetFullPath(import));
+                    (prompt == null ? Console.Out : Console.Error).WriteLine($"已导入会话：{app.SessionId}");
+                }
+                else if (latest || resume != null || export != null)
+                {
+                    Resume(app, resume ?? "");
+                }
+
+                if (export != null)
+                {
+                    Export(app, export);
+                    return 0;
+                }
+                if (import != null && !cli && prompt == null) return 0;
+
+                if (model != null || endpoint != null || allowShell != app.AllowShell)
+                    app.Configure(model ?? app.Model, endpoint ?? app.Endpoint, "", allowShell, persist: false);
+                if (app.AllowShell)
+                    Console.Error.WriteLine("警告：已允许模型执行命令。命令不受沙箱限制，能以你的权限读写文件和访问网络，请仅处理可信任务。");
+
+                failure = 1;
+                if (prompt != null)
+                {
+                    // 没有凭据等启动错误发生在本轮用户消息写入之前。
+                    int before = app.History.Count;
+                    try { Send(app, prompt, Console.Error); }
+                    catch (InvalidOperationException) when (app.History.Count == before)
+                    {
+                        failure = 2;
+                        throw;
+                    }
+                    Console.WriteLine(app.LastReply);
+                }
+                else if (cli)
+                    Interactive(app);
             }
-            else if (cli) Interactive(app);
-            else DesktopApp.Run(app);
-            return 0;
+            catch (OperationCanceledException)
+            {
+                Console.Error.WriteLine("已取消。");
+                return 130;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"错误：{ex.Message}");
+                return failure;
+            }
         }
-        catch (OperationCanceledException)
+        else
         {
-            Console.Error.WriteLine("已取消。");
-            return 130;
+            DesktopApp.Run(app);
         }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine($"错误：{ex.Message}");
-            return failure;
-        }
+        return 0;
     }
 
     private static void Send(Workspace app, string prompt, TextWriter stream)
